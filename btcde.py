@@ -18,6 +18,24 @@ requests_log.propagate = True
 
 __version__ = '4.1'
 
+_PARAM_ALLOWED_ATTRS = {
+    'trading_pair': 'TRADING_PAIRS',
+    'type': 'TRADE_TYPES',
+    'currency': 'CURRENCIES',
+    'seat_of_bank': 'BANK_SEATS',
+    'min_trust_level': 'TRUST_LEVELS',
+    'trust_level': 'TRUST_LEVELS',
+    'payment_option': 'PAYMENT_OPTIONS',
+}
+
+_STATE_ALLOWED_ATTRS = {
+    'showMyOrders': 'ORDER_STATES',
+    'showMyOrderDetails': 'ORDER_STATES',
+    'showMyTrades': 'TRADE_STATES',
+    'showMyTradesDetails': 'TRADE_STATES',
+}
+
+
 class ParameterBuilder(object):
     '''To verify given parameters for API.'''
     def __init__(self, avail_params, given_params, uri):
@@ -29,25 +47,13 @@ class ParameterBuilder(object):
         for k, v in given_params.items():
             if k not in avail_params:
                 list_string = ', '.join(avail_params)
-                raise KeyError("{} is not any of {}".format(k, list_string))
-            if k == 'trading_pair':
-                self.error_on_invalid_value(v, self.TRADING_PAIRS)
-            elif k == 'type':
-                self.error_on_invalid_value(v, self.TRADE_TYPES)
-            elif k == 'currency':
-                self.error_on_invalid_value(v, self.CURRENCIES)
-            elif k == 'seat_of_bank':
-                self.error_on_invalid_value(v, self.BANK_SEATS)
-            elif k in ['min_trust_level', 'trust_level']:
-                self.error_on_invalid_value(v, self.TRUST_LEVELS)
-            elif k == 'payment_option':
-                self.error_on_invalid_value(v, self.PAYMENT_OPTIONS)
-            elif k == 'state':
-                caller = inspect.stack()[2][3]
-                if caller in ["showMyOrders", "showMyOrderDetails"]:
-                    self.error_on_invalid_value(v, self.ORDER_STATES)
-                elif caller in ["showMyTrades", "showMyTradesDetails"]:
-                    self.error_on_invalid_value(v, self.TRADE_STATES)
+                raise KeyError(f"{k} is not any of {list_string}")
+            if k == 'state':
+                allowed_attr = _STATE_ALLOWED_ATTRS.get(inspect.stack()[2][3])
+            else:
+                allowed_attr = _PARAM_ALLOWED_ATTRS.get(k)
+            if allowed_attr is not None:
+                self.error_on_invalid_value(v, getattr(self, allowed_attr))
 
     def error_on_invalid_value(self, value, list):
         if value not in list:
