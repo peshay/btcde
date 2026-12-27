@@ -656,3 +656,53 @@ class TestBtcdeExceptions(TestCase):
         with self.assertRaises(KeyError) as context:
             self.conn.showMyOrders(foo=4)
         self.assertTrue('foo is not any of' in str(context.exception))
+
+
+class TestParameterBuilder(TestCase):
+    '''Test ParameterBuilder validation and complexity.'''
+
+    def test_verify_keys_and_values_complexity(self):
+        '''Ensure verify_keys_and_values stays within McCabe limit of 10.'''
+        import ast
+        import inspect
+        import textwrap
+
+        source = textwrap.dedent(inspect.getsource(btcde.ParameterBuilder.verify_keys_and_values))
+        tree = ast.parse(source)
+        branch_nodes = (
+            ast.If,
+            ast.For,
+            ast.AsyncFor,
+            ast.While,
+            ast.ExceptHandler,
+            ast.With,
+            ast.AsyncWith,
+            ast.IfExp,
+            ast.comprehension,
+        )
+        complexity = 1
+        for node in ast.walk(tree):
+            if isinstance(node, branch_nodes):
+                complexity += 1
+            elif isinstance(node, ast.BoolOp):
+                complexity += len(node.values) - 1
+        self.assertLessEqual(complexity, 10)
+
+    def test_trust_level_validation(self):
+        '''Ensure trust_level enforces TRUST_LEVELS like min_trust_level.'''
+        with self.assertRaises(ValueError) as context:
+            btcde.ParameterBuilder(['trust_level'], {'trust_level': 'foo'}, 'https://api.bitcoin.de/v4/orders')
+        self.assertIn('foo is not any of', str(context.exception))
+        builder = btcde.ParameterBuilder(['trust_level'], {'trust_level': 'gold'}, 'https://api.bitcoin.de/v4/orders')
+        self.assertEqual(builder.params, {'trust_level': 'gold'})
+
+    @requests_mock.Mocker()
+    def test_valid_state_values_by_caller(self, m):
+        '''Ensure valid state values pass for orders and trades callers.'''
+        conn = btcde.Connection('f00b4r', 'b4rf00', ssl_verify=True)
+        m.get('https://api.bitcoin.de/v4/orders?state=-2', json={}, status_code=200)
+        m.get('https://api.bitcoin.de/v4/trades?state=1', json={}, status_code=200)
+        self.assertEqual(conn.showMyOrders(state=-2), {})
+        self.assertEqual(conn.showMyTrades(state=1), {})
+        builder = btcde.ParameterBuilder(['state'], {'state': 999}, 'https://api.bitcoin.de/v4/orders')
+        self.assertEqual(builder.params, {'state': 999})
